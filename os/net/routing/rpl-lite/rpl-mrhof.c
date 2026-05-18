@@ -186,6 +186,16 @@ nbr_has_usable_link(rpl_nbr_t *nbr)
 static int
 nbr_is_acceptable_parent(rpl_nbr_t *nbr)
 {
+    // hunsr code start
+#if LSM == 1
+ extern rpl_nbr_t *blacklistnbr;
+    if(blacklistnbr != NULL && nbr == blacklistnbr ){
+      LOG_INFO(" hunsr found attack parent  nbr \n");
+      return false;
+    }
+#endif /* LSM == 1 */
+   // hunsr code End
+    
   uint16_t path_cost = nbr_path_cost(nbr);
   /* Exclude links with too high link metrics or path cost (RFC6719, 3.2.2) */
   return nbr_has_usable_link(nbr) && path_cost <= MAX_PATH_COST;
@@ -209,6 +219,7 @@ within_hysteresis(rpl_nbr_t *nbr)
 static rpl_nbr_t *
 best_parent(rpl_nbr_t *nbr1, rpl_nbr_t *nbr2)
 {
+
   int nbr1_is_acceptable;
   int nbr2_is_acceptable;
 

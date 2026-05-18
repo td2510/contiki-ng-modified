@@ -32,6 +32,84 @@
 #ifndef CONTIKI_DEFAULT_CONF_H
 #define CONTIKI_DEFAULT_CONF_H
 
+// hunsr
+#define GLSME 1 // Global Lightweight Security Mode enable
+#define GIDS 1 // Global Lightweight Security Mode enable
+#define GDISA 1 // Global Lightweight Security Mode enable
+
+#if CONF_LSM == 1
+#define LSM GLSME
+#else /* CONF_LSM ==1 */
+#define LSM 0
+#endif /* CONF_LSM ==1 */
+
+#if CONF_IDS == 1
+#define IDS GIDS
+#else /* CONF-IDS ==1 */
+#define IDS 0
+#endif /* CONF_LSM-IDS ==1 */
+
+
+#if CONF_DISA == 1
+#define DISA GDISA
+#else /* CONF-DISA ==1 */
+#define DISA 0
+#endif /* CONF_LSM-IDS ==1 */
+
+
+
+
+
+// hunsr end
+
+#ifdef CONF_SFA
+#define SFA 1
+#else /* CONF_SELECTIVE_FORWARDING_ATTACK */
+#define SFA 0
+#endif /* CONF_SELECTIVE_FORWARDING_ATTACK */
+
+#ifdef CONF_SHA
+#define SHA (CONF_SHA)
+#else /* CONF_SINKHOLE_ATTACK */
+#define SHA 0
+#endif /* CONF_SINKHOLE_ATTACK */
+#if SHA == 1
+extern uint8_t SHA_on;
+#endif /* SINKHOLE_ATTACK */
+
+#ifdef CONF_VNA
+#define VNA (CONF_VNA)
+#else /* VERSION_NUMBER_ATTACK */
+#define VNA 0
+#endif /* VERSION_NUMBER_ATTACK */
+
+#ifdef CONF_DRA
+#define DRA (CONF_DRA)
+#else /* DECREASE_RANK_ATTACK */
+#define DRA 0
+#endif /* DECREASE_RANK_ATTACK */
+
+#ifdef CONF_IRA
+#define IRA (CONF_IRA)
+#else /* INCREASE_RANK_ATTACK */
+#define IRA 0
+#endif /* INCREASE_RANK_ATTACK */
+
+#ifdef CONF_DFA
+#define DFA (CONF_DFA)
+#else /* CONF_DIS_FLOODING_ATTACK */
+#define DFA 0
+#endif /* CONF_DIS_FLOODING_ATTACK */
+#if DFA == 1
+extern uint8_t DFA_on;
+#endif
+
+#ifdef CONF_SYA
+#define SYA (CONF_SYA)
+#else /* SYBIL ATTACK */
+#define SYA 0
+#endif /* SYBIL ATTACK */
+/*--------------------------*/
 /*---------------------------------------------------------------------------*/
 /* Link-layer options
  */
@@ -65,8 +143,8 @@
  * project-specific configuration to save memory.
  */
 
- /* NBR_TABLE_CONF_MAX_NEIGHBORS specifies the maximum number of neighbors
-    that each node will be able to handle. */
+/* NBR_TABLE_CONF_MAX_NEIGHBORS specifies the maximum number of neighbors
+   that each node will be able to handle. */
 #ifndef NBR_TABLE_CONF_MAX_NEIGHBORS
 #define NBR_TABLE_CONF_MAX_NEIGHBORS 16
 #endif /* NBR_TABLE_CONF_MAX_NEIGHBORS */
@@ -99,16 +177,16 @@
 #if UIP_CONF_IPV6_RPL
 /* Both Classic and Lite use rpl_nbr_gc_get_worst */
 #ifndef NBR_TABLE_CONF_GC_GET_WORST
-#define NBR_TABLE_CONF_GC_GET_WORST            rpl_nbr_gc_get_worst
+#define NBR_TABLE_CONF_GC_GET_WORST rpl_nbr_gc_get_worst
 #endif /* NBR_TABLE_CONF_GC_GET_WORST */
 #if ROUTING_CONF_RPL_CLASSIC
 /* Only Classic handles a max number of children */
 #ifndef NBR_TABLE_CONF_CAN_ACCEPT_NEW
-#define NBR_TABLE_CONF_CAN_ACCEPT_NEW          rpl_nbr_can_accept_new
+#define NBR_TABLE_CONF_CAN_ACCEPT_NEW rpl_nbr_can_accept_new
 #endif /* NBR_TABLE_CONF_CAN_ACCEPT_NEW */
 /* Leave 3 spots for candidate parents incl. default route. */
 #if RPL_NBR_POLICY_MAX_NEXTHOP_NEIGHBORS
-#define RPL_NBR_POLICY_MAX_NEXTHOP_NEIGHBORS  MAX(NBR_TABLE_CONF_MAX_NEIGHBORS - 3, 0)
+#define RPL_NBR_POLICY_MAX_NEXTHOP_NEIGHBORS MAX(NBR_TABLE_CONF_MAX_NEIGHBORS - 3, 0)
 #endif /* RPL_NBR_POLICY_MAX_NEXTHOP_NEIGHBORS */
 #endif /* ROUTING_CONF_RPL_CLASSIC */
 #endif /* UIP_CONF_IPV6_RPL */

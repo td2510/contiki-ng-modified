@@ -5,7 +5,7 @@
 ## The purpose of this file is to compile a shared library that
 ## can be loaded into the Java part of COOJA.
 
-EXPECTED_COOJA_VERSION = 2022071901
+EXPECTED_COOJA_VERSION = 2023090701
 
 ifndef CONTIKI
   $(error CONTIKI not defined!)

@@ -45,6 +45,23 @@
 #ifndef RPL_H
 #define RPL_H
 
+
+// // LSM-ids  start
+
+#ifndef NETWORK_CONFIG_H
+#define NETWORK_CONFIG_H
+
+#define MAX_NODES 52  // Define the maximum number of nodes
+#define NEIGHBOR_NODES_PARAM_NUM 13    // Define the parameter number for neighbor nodes
+#define CURRENT_NODE_PARAM_NUM   10     // Define the parameter number for the current node
+
+
+#endif // NETWORK_CONFIG_H
+
+// LSM-ids  end
+
+
+
 /********** Includes **********/
 
 #include "net/ipv6/uip.h"
@@ -147,5 +164,29 @@ void rpl_set_leaf_only(uint8_t value);
  * \return The value of the rpl_leaf_only flag
  */
 uint8_t rpl_get_leaf_only(void);
+
+
+#if IDS == 1
+// Function to convert an IP address to a node ID
+ unsigned short int ipaddr_to_node_id(const uip_ipaddr_t *addr);
+ 
+ 
+//   {
+//   // Assuming the last byte of the IPv6 address corresponds to the node ID
+//   return addr->u8[15]; // Adjust this based on your network's IP addressing scheme
+// }
+
+// #ifndef IDS_FLAG
+// #define IDS_FLAG
+extern unsigned short int nodesinfo[MAX_NODES][NEIGHBOR_NODES_PARAM_NUM] ;
+extern unsigned short int currentnodeinfo[CURRENT_NODE_PARAM_NUM] ;
+void reset_info();
+void convert_array_to_string(char *buffer, size_t buffer_size) ;
+
+// #endif /* IDS_FLAG == 1 */
+
+#endif /* IDS == 1 */
+
+
 
 #endif /* RPL_H */

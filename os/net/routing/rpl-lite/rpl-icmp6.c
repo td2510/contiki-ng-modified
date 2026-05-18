@@ -49,6 +49,25 @@
 #include "net/packetbuf.h"
 #include "lib/random.h"
 
+/* hunsr code start*/
+
+#if DRA == 1
+#include <stdlib.h> // For srand() and rand()
+#include <time.h>   // For time()
+#endif
+
+
+#include "sys/node-id.h"
+
+#if LSM == 1
+#include "net/security/hunsr.h"
+#include "sys/node-id.h"
+
+#include "net/ipv6/uip.h" // Make sure to include this for uip_ipaddr_t
+
+#endif /* LSM == 1 */
+/* hunsr code end*/
+
 #include <inttypes.h>
 #include <limits.h>
 
@@ -58,10 +77,68 @@
 #define LOG_LEVEL LOG_LEVEL_RPL
 
 /*---------------------------------------------------------------------------*/
-#define RPL_DIO_GROUNDED                 0x80
-#define RPL_DIO_MOP_SHIFT                3
-#define RPL_DIO_MOP_MASK                 0x38
-#define RPL_DIO_PREFERENCE_MASK          0x07
+#define RPL_DIO_GROUNDED 0x80
+#define RPL_DIO_MOP_SHIFT 3
+#define RPL_DIO_MOP_MASK 0x38
+#define RPL_DIO_PREFERENCE_MASK 0x07
+
+/*     hunsr update  start*/
+#if LSM == 1
+extern rpl_nbr_t *blacklistnbr;
+// extern unsigned char privatekeys[10][8];
+extern unsigned char privatekeys[11][16];
+
+extern unsigned char privatekey[16];
+// extern unsigned short int nodesinfo[20][5];
+#endif /* LSM == 1 */
+
+// #if IDS == 1
+
+// extern unsigned short int nodesinfo[MAX_NODES][PARAMETER_NUMBER];
+// #endif /* IDS == 1 */
+
+#if VNA == 1
+int inc =0;
+uint8_t VNA_on;
+#endif /* VERSION_NUMBER_ATTACK */
+
+#if DRA == 1
+uint8_t DRA_on;
+#endif /* DECREASE_RANK_ATTACK */
+
+#if IRA == 1
+uint8_t IRA_on;
+#endif /* INCREASE_RANK_ATTACK */
+
+// LSM-ids  start
+// #if IDS == 1
+// // Function to record dataset in logs
+// static void log_rpl_message(const char *message_type, const uip_ipaddr_t *src_addr, const uip_ipaddr_t *dest_addr)
+// {
+//   // Only log if this node is the root
+//   if (rpl_dag_root_is_root())
+//   {
+//     // Log information about the incoming message
+//     LOG_INFO("datasett RPL Message: %s ;", message_type);
+//     LOG_INFO("Source IP: ");
+//     LOG_INFO_6ADDR(src_addr);
+//     LOG_INFO_("; Destination IP: ");
+//     LOG_INFO_6ADDR(dest_addr);
+//     LOG_INFO_("\n");
+//   }
+// }
+
+// // // Function to convert an IP address to a node ID
+// // static unsigned short int uip_ipaddr_to_node_id(const uip_ipaddr_t *addr) {
+// //   // Assuming the last byte of the IPv6 address corresponds to the node ID
+// //   return addr->u8[15]; // Adjust this based on your network's IP addressing scheme
+// // }
+
+// #endif
+
+// LSM-ids end
+
+/*     hunsr update  end */
 
 /*---------------------------------------------------------------------------*/
 static void dis_input(void);
@@ -114,10 +191,12 @@ rpl_icmp6_update_nbr_table(uip_ipaddr_t *from, nbr_table_reason_t reason, void *
 {
   uip_ds6_nbr_t *nbr;
 
-  if((nbr = uip_ds6_nbr_lookup(from)) == NULL) {
-    if((nbr = uip_ds6_nbr_add(from, (uip_lladdr_t *)
-                              packetbuf_addr(PACKETBUF_ADDR_SENDER),
-                              0, NBR_REACHABLE, reason, data)) == NULL) {
+  if ((nbr = uip_ds6_nbr_lookup(from)) == NULL)
+  {
+
+    if ((nbr = uip_ds6_nbr_add(from, (uip_lladdr_t *)packetbuf_addr(PACKETBUF_ADDR_SENDER),
+                               0, NBR_REACHABLE, reason, data)) == NULL)
+    {
       LOG_ERR("could not add neighbor to cache ");
       LOG_ERR_6ADDR(from);
       LOG_ERR_(", ");
@@ -132,7 +211,40 @@ rpl_icmp6_update_nbr_table(uip_ipaddr_t *from, nbr_table_reason_t reason, void *
 static void
 dis_input(void)
 {
-  if(!curr_instance.used) {
+
+  // hunsr IDS code start
+#if IDS == 1
+  unsigned short int node_id = ipaddr_to_node_id(&UIP_IP_BUF->srcipaddr); // Create a function to map IP to node ID
+  const linkaddr_t *src_mac = packetbuf_addr(PACKETBUF_ADDR_SENDER); // Get MAC source address
+  int mac_id = src_mac->u8[LINKADDR_SIZE - 1]; // Assume node ID is the last byte of MAC
+
+  if(mac_id != node_id)  
+  {
+      LOG_INFO("IDS-error: mac-id(%u) != Node-id(%u ) DIS count: %" PRIu16 "\n",mac_id, node_id, nodesinfo[mac_id][1]);
+
+
+  }
+
+  if (mac_id < MAX_NODES)
+  {
+    
+    nodesinfo[mac_id][1]++; // Increment DIS message count
+    //  LOG_INFO("IDS: Node %u DIS count: %" PRIu16 "\n", node_id, nodesinfo[mac_id][1]);
+  }
+  else
+  {
+    LOG_WARN("IDS error:Received DIS from an unknown node (ID: %u)\n", node_id);
+  }
+
+  //  const uip_ipaddr_t *src_addr = &UIP_IP_BUF->srcipaddr;
+  //   const uip_ipaddr_t *dest_addr = &UIP_IP_BUF->destipaddr;
+  //   log_rpl_message("DIS", src_addr, dest_addr);
+
+#endif /* IDS == 1 */
+  // hunsr IDS end
+
+  if (!curr_instance.used)
+  {
     LOG_WARN("dis_input: not in an instance yet, discard\n");
     goto discard;
   }
@@ -143,13 +255,20 @@ dis_input(void)
 
   rpl_process_dis(&UIP_IP_BUF->srcipaddr, uip_is_addr_mcast(&UIP_IP_BUF->destipaddr));
 
-  discard:
-    uipbuf_clear();
+discard:
+  uipbuf_clear();
 }
 /*---------------------------------------------------------------------------*/
-void
-rpl_icmp6_dis_output(uip_ipaddr_t *addr)
+void rpl_icmp6_dis_output(uip_ipaddr_t *addr)
 {
+
+  // hunsr IDS code start
+#if IDS == 1
+  currentnodeinfo[4]++; // Increment count of DIS message sent
+  // LOG_INFO("IDS:  count of DIS message sent count: %" PRIu16 "\n", currentnodeinfo[4]);
+#endif /* IDS == 1 */
+  // hunsr IDS end
+
   unsigned char *buffer;
 
   /* Make sure we're up-to-date before sending data out */
@@ -158,7 +277,8 @@ rpl_icmp6_dis_output(uip_ipaddr_t *addr)
   buffer = UIP_ICMP_PAYLOAD;
   buffer[0] = buffer[1] = 0;
 
-  if(addr == NULL) {
+  if (addr == NULL)
+  {
     addr = &rpl_multicast_addr;
   }
 
@@ -172,15 +292,39 @@ rpl_icmp6_dis_output(uip_ipaddr_t *addr)
 static void
 dio_input(void)
 {
+
   unsigned char *buffer;
   uint16_t buffer_length;
   rpl_dio_t dio;
   uint8_t subopt_type;
-  int i;
   int len;
   uip_ipaddr_t from;
 
   memset(&dio, 0, sizeof(dio));
+
+  // hunsr IDS code start
+#if IDS == 1
+  unsigned short int node_id = ipaddr_to_node_id(&UIP_IP_BUF->srcipaddr); // Create a function to map IP to node ID
+  const linkaddr_t *src_mac = packetbuf_addr(PACKETBUF_ADDR_SENDER); // Get MAC source address
+    int mac_id = src_mac->u8[LINKADDR_SIZE - 1]; // Assume node ID is the last byte of MAC
+    
+  if(mac_id!=node_id)  
+  {
+      LOG_INFO("IDS-error: mac-id(%u) != Node-id(%u ) DIO input count: %" PRIu16 "\n",mac_id, node_id, nodesinfo[node_id][2]);
+
+  }
+
+  
+  if (mac_id < MAX_NODES)
+  {
+    nodesinfo[mac_id][2]++; // Increment DIO message count
+  }
+  else
+  {
+    LOG_WARN("IDS-error:Received DIS from an unknown node (ID: %u)\n", mac_id);
+  }
+#endif /* IDS == 1 */
+  // hunsr IDS end
 
   /* Set default values in case the DIO configuration option is missing. */
   dio.dag_intdoubl = RPL_DIO_INTERVAL_DOUBLINGS;
@@ -196,23 +340,35 @@ dio_input(void)
 
   buffer_length = uip_len - uip_l3_icmp_hdr_len;
 
-  if(buffer_length < 8 + sizeof(dio.dag_id)) {
-    LOG_WARN("dio_input: invalid DIO header, len %"PRIu16", discard\n",
+  if (buffer_length < 8 + sizeof(dio.dag_id))
+  {
+    LOG_WARN("dio_input: invalid DIO header, len %" PRIu16 ", discard\n",
              buffer_length);
     goto discard;
   }
 
   /* Process the DIO base option. */
-  i = 0;
+  int i = 0;
   buffer = UIP_ICMP_PAYLOAD;
 
   dio.instance_id = buffer[i++];
   dio.version = buffer[i++];
+#if IDS == 1
+  nodesinfo[node_id][9] = dio.version;
+#endif
+
   dio.rank = get16(buffer, i);
+#if IDS == 1
+if(dio.rank < 65535)
+  nodesinfo[node_id][10] = dio.rank;
+
+  // LOG_INFO("ids: Node %u DIO count: %u  version %u  rank %u \n", node_id, nodesinfo[node_id][2], nodesinfo[node_id][9], nodesinfo[node_id][10]);
+
+#endif
   i += 2;
 
   dio.grounded = buffer[i] & RPL_DIO_GROUNDED;
-  dio.mop = (buffer[i]& RPL_DIO_MOP_MASK) >> RPL_DIO_MOP_SHIFT;
+  dio.mop = (buffer[i] & RPL_DIO_MOP_MASK) >> RPL_DIO_MOP_SHIFT;
   dio.preference = buffer[i++] & RPL_DIO_PREFERENCE_MASK;
 
   dio.dtsn = buffer[i++];
@@ -223,124 +379,178 @@ dio_input(void)
   i += sizeof(dio.dag_id);
 
   /* Check if there are any DIO suboptions. */
-  for(; i < buffer_length; i += len) {
+  for (; i < buffer_length; i += len)
+  {
     subopt_type = buffer[i];
-    if(subopt_type == RPL_OPTION_PAD1) {
+    if (subopt_type == RPL_OPTION_PAD1)
+    {
       len = 1;
-    } else {
+    }
+    else
+    {
       /* Suboption with a two-byte header + payload */
-      if(i + 1 >= buffer_length) {
+      if (i + 1 >= buffer_length)
+      {
         LOG_ERR("dio_input: malformed packet, discard\n");
         goto discard;
       }
       len = 2 + buffer[i + 1];
     }
 
-    if(len + i > buffer_length) {
+    if (len + i > buffer_length)
+    {
       LOG_ERR("dio_input: malformed packet, discard\n");
       goto discard;
     }
 
-    switch(subopt_type) {
-      case RPL_OPTION_DAG_METRIC_CONTAINER:
-        if(len < 6) {
+    switch (subopt_type)
+    {
+    case RPL_OPTION_DAG_METRIC_CONTAINER:
+
+      if (len < 6)
+      {
+        LOG_WARN("dio_input: invalid DAG MC, len %u, discard\n", len);
+        goto discard;
+      }
+      dio.mc.type = buffer[i + 2];
+      dio.mc.flags = buffer[i + 3] << 1;
+      dio.mc.flags |= buffer[i + 4] >> 7;
+      dio.mc.aggr = (buffer[i + 4] >> 4) & 0x3;
+      dio.mc.prec = buffer[i + 4] & 0xf;
+      dio.mc.length = buffer[i + 5];
+
+      if (dio.mc.type == RPL_DAG_MC_NONE)
+      {
+        /* No metric container: do nothing */
+      }
+      else if (dio.mc.type == RPL_DAG_MC_ETX)
+      {
+        if (len < 8)
+        {
           LOG_WARN("dio_input: invalid DAG MC, len %u, discard\n", len);
           goto discard;
         }
-        dio.mc.type = buffer[i + 2];
-        dio.mc.flags = buffer[i + 3] << 1;
-        dio.mc.flags |= buffer[i + 4] >> 7;
-        dio.mc.aggr = (buffer[i + 4] >> 4) & 0x3;
-        dio.mc.prec = buffer[i + 4] & 0xf;
-        dio.mc.length = buffer[i + 5];
-
-        if(dio.mc.type == RPL_DAG_MC_NONE) {
-          /* No metric container: do nothing */
-        } else if(dio.mc.type == RPL_DAG_MC_ETX) {
-          if(len < 8) {
-            LOG_WARN("dio_input: invalid DAG MC, len %u, discard\n", len);
-            goto discard;
-          }
-          dio.mc.obj.etx = get16(buffer, i + 6);
-        } else if(dio.mc.type == RPL_DAG_MC_ENERGY) {
-          if(len < 8) {
-            LOG_WARN("dio_input: invalid DAG MC, len %u, discard\n", len);
-            goto discard;
-          }
-          dio.mc.obj.energy.flags = buffer[i + 6];
-          dio.mc.obj.energy.energy_est = buffer[i + 7];
-        } else {
-          LOG_WARN("dio_input: unsupported DAG MC type %u, discard\n", (unsigned)dio.mc.type);
+        dio.mc.obj.etx = get16(buffer, i + 6);
+      }
+      else if (dio.mc.type == RPL_DAG_MC_ENERGY)
+      {
+        if (len < 8)
+        {
+          LOG_WARN("dio_input: invalid DAG MC, len %u, discard\n", len);
           goto discard;
         }
-        break;
-      case RPL_OPTION_ROUTE_INFO:
-        if(len < 8) {
-          LOG_WARN("dio_input: invalid route info option, len %u, discard\n",
-                   len);
-          goto discard;
-        }
-
-        /* The flags field includes the preference value. */
-        dio.destination_prefix.length = buffer[i + 2];
-        dio.destination_prefix.flags = buffer[i + 3];
-        dio.destination_prefix.lifetime = get32(buffer, i + 4);
-
-        if(((dio.destination_prefix.length + 7) / 8) + 8 <= len &&
-           dio.destination_prefix.length <= 128) {
-          memcpy(&dio.destination_prefix.prefix, &buffer[i + 8],
-                 (dio.destination_prefix.length + 7) / 8);
-        } else {
-          LOG_WARN("dio_input: invalid route info option, len %u, discard\n", len);
-          goto discard;
-        }
-
-        break;
-      case RPL_OPTION_DAG_CONF:
-        if(len != 16) {
-          LOG_WARN("dio_input: invalid DAG configuration option, len %u, discard\n", len);
-          goto discard;
-        }
-
-        /* Path control field not yet implemented - at i + 2 */
-        dio.dag_intdoubl = buffer[i + 3];
-        dio.dag_intmin = buffer[i + 4];
-        dio.dag_redund = buffer[i + 5];
-        dio.dag_max_rankinc = get16(buffer, i + 6);
-        dio.dag_min_hoprankinc = get16(buffer, i + 8);
-        dio.ocp = get16(buffer, i + 10);
-        /* buffer + 12 is reserved */
-        dio.default_lifetime = buffer[i + 13];
-        dio.lifetime_unit = get16(buffer, i + 14);
-        break;
-      case RPL_OPTION_PREFIX_INFO:
-        if(len != 32) {
-          LOG_WARN("dio_input: invalid DAG prefix info, len %u, discard\n", len);
-          goto discard;
-        }
-        dio.prefix_info.length = buffer[i + 2];
-        dio.prefix_info.flags = buffer[i + 3];
-        /* valid lifetime is ingnored for now - at i + 4 */
-        /* preferred lifetime stored in lifetime */
-        dio.prefix_info.lifetime = get32(buffer, i + 8);
-        /* 32-bit reserved at i + 12 */
-        memcpy(&dio.prefix_info.prefix, &buffer[i + 16], 16);
-        break;
-      default:
-        LOG_WARN("dio_input: unsupported suboption type in DIO: %u, discard\n", (unsigned)subopt_type);
+        dio.mc.obj.energy.flags = buffer[i + 6];
+        dio.mc.obj.energy.energy_est = buffer[i + 7];
+      }
+      else
+      {
+        LOG_WARN("dio_input: unsupported DAG MC type %u, discard\n", (unsigned)dio.mc.type);
         goto discard;
+      }
+      break;
+    case RPL_OPTION_ROUTE_INFO:
+
+      if (len < 8)
+      {
+        LOG_WARN("dio_input: invalid route info option, len %u, discard\n",
+                 len);
+        goto discard;
+      }
+
+      /* The flags field includes the preference value. */
+      dio.destination_prefix.length = buffer[i + 2];
+      dio.destination_prefix.flags = buffer[i + 3];
+      dio.destination_prefix.lifetime = get32(buffer, i + 4);
+
+      if (((dio.destination_prefix.length + 7) / 8) + 8 <= len &&
+          dio.destination_prefix.length <= 128)
+      {
+        memcpy(&dio.destination_prefix.prefix, &buffer[i + 8],
+               (dio.destination_prefix.length + 7) / 8);
+      }
+      else
+      {
+        LOG_WARN("dio_input: invalid route info option, len %u, discard\n", len);
+        goto discard;
+      }
+
+      break;
+    case RPL_OPTION_DAG_CONF:
+      if (len != 16)
+      {
+        LOG_WARN("dio_input: invalid DAG configuration option, len %u, discard\n", len);
+        goto discard;
+      }
+
+      /* Path control field not yet implemented - at i + 2 */
+      dio.dag_intdoubl = buffer[i + 3];
+      dio.dag_intmin = buffer[i + 4];
+      dio.dag_redund = buffer[i + 5];
+      dio.dag_max_rankinc = get16(buffer, i + 6);
+      dio.dag_min_hoprankinc = get16(buffer, i + 8);
+      dio.ocp = get16(buffer, i + 10);
+      /* buffer + 12 is reserved */
+      dio.default_lifetime = buffer[i + 13];
+      dio.lifetime_unit = get16(buffer, i + 14);
+      break;
+    case RPL_OPTION_PREFIX_INFO:
+      if (len != 32)
+      {
+        LOG_WARN("dio_input: invalid DAG prefix info, len %u, discard\n", len);
+        goto discard;
+      }
+      dio.prefix_info.length = buffer[i + 2];
+      dio.prefix_info.flags = buffer[i + 3];
+      /* valid lifetime is ingnored for now - at i + 4 */
+      /* preferred lifetime stored in lifetime */
+      dio.prefix_info.lifetime = get32(buffer, i + 8);
+      /* 32-bit reserved at i + 12 */
+
+      // hunsr code start
+#if LSM == 1
+
+      if (node_id == 1)
+        goto discard;
+
+      if (!check_dio_header_digest(buffer, i + 12))
+      {
+        LOG_WARN("Invalid DIO authintication, DIO discarded\n");
+        goto discard;
+      }
+
+      if (blacklistnbr != NULL)
+      {
+        rpl_nbr_t *nbr;
+        nbr = rpl_neighbor_get_from_ipaddr(&from);
+        if (blacklistnbr == nbr)
+        {
+          LOG_WARN("\n Node %d  discard DIO  from ", node_id);
+          LOG_INFO_6ADDR(&from);
+          LOG_WARN("due to Previous hacking behavior\n");
+          goto discard;
+        }
+      }
+
+#endif /* LSM == 1 */
+      // hunsr code end
+
+      memcpy(&dio.prefix_info.prefix, &buffer[i + 16], 16);
+      break;
+    default:
+      LOG_WARN("dio_input: unsupported suboption type in DIO: %u, discard\n", (unsigned)subopt_type);
+      goto discard;
     }
   }
 
   LOG_INFO("received a %s-DIO from ",
-      uip_is_addr_mcast(&UIP_IP_BUF->destipaddr) ? "multicast" : "unicast");
+           uip_is_addr_mcast(&UIP_IP_BUF->destipaddr) ? "multicast" : "unicast");
   LOG_INFO_6ADDR(&from);
   LOG_INFO_(", instance_id %u, DAG ID ", (unsigned)dio.instance_id);
   LOG_INFO_6ADDR(&dio.dag_id);
   LOG_INFO_(", version %u, dtsn %u, rank %u\n",
-         (unsigned)dio.version,
-         (unsigned)dio.dtsn,
-         (unsigned)dio.rank);
+            (unsigned)dio.version,
+            (unsigned)dio.dtsn,
+            (unsigned)dio.rank);
 
   rpl_process_dio(&from, &dio);
 
@@ -348,20 +558,28 @@ discard:
   uipbuf_clear();
 }
 /*---------------------------------------------------------------------------*/
-void
-rpl_icmp6_dio_output(uip_ipaddr_t *uc_addr)
+void rpl_icmp6_dio_output(uip_ipaddr_t *uc_addr)
 {
   unsigned char *buffer;
   int pos;
   uip_ipaddr_t *addr = uc_addr;
 
+  // hunsr IDS code start
+#if IDS == 1
+  currentnodeinfo[5]++; // Increment count of DIO message sent
+  // LOG_INFO("IDS: count of DIO message sent: %" PRIu16 "\n", currentnodeinfo[5]);
+#endif /* IDS == 1 */
+  // hunsr IDS end
+
   /* Make sure we're up-to-date before sending data out */
   rpl_dag_update_state();
 
-  if(rpl_get_leaf_only()) {
+  if (rpl_get_leaf_only())
+  {
     /* In leaf mode, we only send DIO messages as unicasts in response to
        unicast DIS messages. */
-    if(uc_addr == NULL) {
+    if (uc_addr == NULL)
+    {
       /* Do not send multicast DIO in leaf mode */
       return;
     }
@@ -374,15 +592,89 @@ rpl_icmp6_dio_output(uip_ipaddr_t *uc_addr)
   buffer[pos++] = curr_instance.instance_id;
   buffer[pos++] = curr_instance.dag.version;
 
-  if(rpl_get_leaf_only()) {
+  // hunsr update start
+
+#if VNA == 1
+  if (VNA_on)
+  {
+    inc = inc + 10 ;
+    LOG_INFO("VNA_on \n");
+    buffer[pos - 1] = curr_instance.dag.version+inc;
+
+#if IDS == 1
+    currentnodeinfo[9] = 1;
+#endif
+  }
+#if IDS == 1
+  else if (currentnodeinfo[9] == 1)
+    currentnodeinfo[9] = 0;
+#endif
+
+#endif
+
+  // hunsr update end
+
+  if (rpl_get_leaf_only())
+  {
     set16(buffer, pos, RPL_INFINITE_RANK);
-  } else {
-    set16(buffer, pos, curr_instance.dag.rank);
+  }
+  else
+  {
+
+    // hunsr code start
+    // set16(buffer, pos, curr_instance.dag.rank); old code
+
+    rpl_rank_t temprank = curr_instance.dag.rank;
+    // LOG_ERR("DRA online now for node %d \n", node_id);
+
+#if DRA == 1
+
+    if (DRA_on && curr_instance.dag.rank  < 65535 )
+    {
+#if IDS == 1
+      currentnodeinfo[9] = 2;
+#endif
+        srand(time(NULL));
+      
+  
+      // Calculate the maximum and minimum for the range
+      rpl_rank_t max_rank = curr_instance.dag.rank / 2;
+      rpl_rank_t min_rank = 260;
+
+      // Ensure max_rank is greater than min_rank to avoid issues
+      if (max_rank > min_rank)
+      {
+        temprank = min_rank + rand() % (max_rank - min_rank + 1);
+      }
+      else
+      {
+        temprank = min_rank; // Fallback in case of an invalid range
+      }
+
+      // temprank = 260; // can test other rank for malicious node perform decreased rank attack
+      LOG_ERR("DRA_on online now with rank %u  ... orignal rank %u \n",temprank ,curr_instance.dag.rank);
+      
+    }
+#if IDS == 1
+    else if (currentnodeinfo[9] == 2)
+    {
+      currentnodeinfo[9] = 0;
+      // reset_info();
+    }
+      
+#endif
+
+#endif /* DRA == 1 */
+
+    set16(buffer, pos, temprank);
+
+    // hunsr code start
   }
   pos += 2;
 
   buffer[pos] = 0;
-  if(curr_instance.dag.grounded) {
+  if (curr_instance.dag.grounded)
+  {
     buffer[pos] |= RPL_DIO_GROUNDED;
   }
 
@@ -399,25 +691,32 @@ rpl_icmp6_dio_output(uip_ipaddr_t *uc_addr)
   memcpy(buffer + pos, &curr_instance.dag.dag_id, sizeof(curr_instance.dag.dag_id));
   pos += 16;
 
-  if(!rpl_get_leaf_only()) {
-    if(curr_instance.mc.type != RPL_DAG_MC_NONE) {
+  if (!rpl_get_leaf_only())
+  {
+    if (curr_instance.mc.type != RPL_DAG_MC_NONE)
+    {
       buffer[pos++] = RPL_OPTION_DAG_METRIC_CONTAINER;
       buffer[pos++] = 6;
       buffer[pos++] = curr_instance.mc.type;
       buffer[pos++] = curr_instance.mc.flags >> 1;
       buffer[pos] = (curr_instance.mc.flags & 1) << 7;
       buffer[pos++] |= (curr_instance.mc.aggr << 4) | curr_instance.mc.prec;
-      if(curr_instance.mc.type == RPL_DAG_MC_ETX) {
+      if (curr_instance.mc.type == RPL_DAG_MC_ETX)
+      {
         buffer[pos++] = 2;
         set16(buffer, pos, curr_instance.mc.obj.etx);
         pos += 2;
-      } else if(curr_instance.mc.type == RPL_DAG_MC_ENERGY) {
+      }
+      else if (curr_instance.mc.type == RPL_DAG_MC_ENERGY)
+      {
         buffer[pos++] = 2;
         buffer[pos++] = curr_instance.mc.obj.energy.flags;
         buffer[pos++] = curr_instance.mc.obj.energy.energy_est;
-      } else {
+      }
+      else
+      {
         LOG_ERR("unable to send DIO because of unsupported DAG MC type %u\n",
-               (unsigned)curr_instance.mc.type);
+                (unsigned)curr_instance.mc.type);
         return;
       }
     }
@@ -443,7 +742,8 @@ rpl_icmp6_dio_output(uip_ipaddr_t *uc_addr)
   pos += 2;
 
   /* Check if we have a prefix to send also. */
-  if(curr_instance.dag.prefix_info.length > 0) {
+  if (curr_instance.dag.prefix_info.length > 0)
+  {
     buffer[pos++] = RPL_OPTION_PREFIX_INFO;
     buffer[pos++] = 30; /* always 30 bytes + 2 long */
     buffer[pos++] = curr_instance.dag.prefix_info.length;
@@ -452,19 +752,31 @@ rpl_icmp6_dio_output(uip_ipaddr_t *uc_addr)
     pos += 4;
     set32(buffer, pos, curr_instance.dag.prefix_info.lifetime);
     pos += 4;
-    memset(&buffer[pos], 0, 4);
+
+// hunsr code start
+// hunsr comment ....  /* 32-bit reserved here */
+#if LSM == 1
+    LOG_INFO("hunsr LSM_on:   \n");
+    set_dio_header_digest(buffer, pos);
+
+#else
+    memset(&buffer[pos], 0, 4); // old code
+#endif /* LSM == 1 */
+    // hunsr code end //
+
     pos += 4;
     memcpy(&buffer[pos], &curr_instance.dag.prefix_info.prefix, 16);
     pos += 16;
   }
 
-  if(!rpl_get_leaf_only()) {
+  if (!rpl_get_leaf_only())
+  {
     addr = addr != NULL ? addr : &rpl_multicast_addr;
   }
 
-  LOG_INFO("sending a %s-DIO with rank %u to ",
-         uc_addr != NULL ? "unicast" : "multicast",
-         (unsigned)curr_instance.dag.rank);
+  LOG_INFO("sending a %s-DIO with rank %u and version %u to ",
+           uc_addr != NULL ? "unicast" : "multicast",
+           (unsigned)curr_instance.dag.rank, (unsigned)curr_instance.dag.version);
   LOG_INFO_6ADDR(addr);
   LOG_INFO_("\n");
 
@@ -474,6 +786,8 @@ rpl_icmp6_dio_output(uip_ipaddr_t *uc_addr)
 static void
 dao_input(void)
 {
+
+  // LOG_WARN("hunsr root only dao_input  \n");
   struct rpl_dao dao;
   uint8_t subopt_type;
   unsigned char *buffer;
@@ -486,7 +800,8 @@ dao_input(void)
   memset(&dao, 0, sizeof(dao));
 
   dao.instance_id = UIP_ICMP_PAYLOAD[0];
-  if(!curr_instance.used || curr_instance.instance_id != dao.instance_id) {
+  if (!curr_instance.used || curr_instance.instance_id != dao.instance_id)
+  {
     LOG_ERR("dao_input: unknown RPL instance %u, discard\n", dao.instance_id);
     goto discard;
   }
@@ -497,8 +812,9 @@ dao_input(void)
   buffer = UIP_ICMP_PAYLOAD;
   buffer_length = uip_len - uip_l3_icmp_hdr_len;
 
-  if(buffer_length < 4) {
-    LOG_WARN("dao_input: invalid DAO header, len %"PRIu16", discard\n",
+  if (buffer_length < 4)
+  {
+    LOG_WARN("dao_input: invalid DAO header, len %" PRIu16 ", discard\n",
              buffer_length);
     goto discard;
   }
@@ -507,17 +823,30 @@ dao_input(void)
   pos++; /* instance ID */
   dao.lifetime = curr_instance.default_lifetime;
   dao.flags = buffer[pos++];
+
+  // hunsr code start
+#if LSM == 1
+  int related_node_id = -1;
+
+  related_node_id = buffer[pos];
+
+#endif /* LSM == 1 */
+  // hunsr code end
+
   pos++; /* reserved */
   dao.sequence = buffer[pos++];
 
   /* Is the DAG ID present? */
-  if(dao.flags & RPL_DAO_D_FLAG) {
-    if(buffer_length < 4 + sizeof(curr_instance.dag.dag_id)) {
-      LOG_WARN("dao_input: missing full DAG ID, len %"PRIu16", discard\n",
+  if (dao.flags & RPL_DAO_D_FLAG)
+  {
+    if (buffer_length < 4 + sizeof(curr_instance.dag.dag_id))
+    {
+      LOG_WARN("dao_input: missing full DAG ID, len %" PRIu16 ", discard\n",
                buffer_length);
       goto discard;
     }
-    if(memcmp(&curr_instance.dag.dag_id, &buffer[pos], sizeof(curr_instance.dag.dag_id))) {
+    if (memcmp(&curr_instance.dag.dag_id, &buffer[pos], sizeof(curr_instance.dag.dag_id)))
+    {
       LOG_ERR("dao_input: different DAG ID ");
       LOG_ERR_6ADDR((uip_ipaddr_t *)&buffer[pos]);
       LOG_ERR_(", discard\n");
@@ -527,54 +856,137 @@ dao_input(void)
   }
 
   /* Check if there are any RPL options present. */
-  for(i = pos; i < buffer_length; i += len) {
+  for (i = pos; i < buffer_length; i += len)
+  {
     subopt_type = buffer[i];
-    if(subopt_type == RPL_OPTION_PAD1) {
+    if (subopt_type == RPL_OPTION_PAD1)
+    {
       len = 1;
-    } else {
+    }
+    else
+    {
       /* The option consists of a two-byte header and a payload. */
-      if(i + 1 >= buffer_length) {
+      if (i + 1 >= buffer_length)
+      {
         LOG_ERR("dao_input: malformed packet, discard\n");
         goto discard;
       }
       len = 2 + buffer[i + 1];
     }
 
-    if(i + len > buffer_length) {
+    if (i + len > buffer_length)
+    {
       LOG_ERR("dao_input: malformed packet, discard\n");
       goto discard;
     }
 
-    switch(subopt_type) {
-      case RPL_OPTION_TARGET:
-        /* Handle the target option. */
-        if(len < 4) {
-          LOG_WARN("dao_input: invalid target option, len %u, discard\n", len);
-          goto discard;
-        }
-        dao.prefixlen = buffer[i + 3];
-        if(4 + (dao.prefixlen + 7) / CHAR_BIT != len) {
-          LOG_WARN("dao_input: invalid target option, len %u != %u, discard\n",
-                   len, 4 + (dao.prefixlen + 7) / CHAR_BIT);
-          goto discard;
-        }
-        memset(&dao.prefix, 0, sizeof(dao.prefix));
-        memcpy(&dao.prefix, buffer + i + 4, (dao.prefixlen + 7) / CHAR_BIT);
-        break;
-      case RPL_OPTION_TRANSIT:
-        /* The path sequence and control are ignored. */
-        /*      pathcontrol = buffer[i + 3];
-                pathsequence = buffer[i + 4];*/
-        if(len < 6) {
-          LOG_WARN("dao_input: invalid transit option, len %"PRIu16", discard\n",
-                   buffer_length);
-          goto discard;
-        }
-        dao.lifetime = buffer[i + 5];
-        if(len >= 20) {
-          memcpy(&dao.parent_addr, buffer + i + 6, 16);
-        }
-        break;
+    switch (subopt_type)
+    {
+    case RPL_OPTION_TARGET:
+      /* Handle the target option. */
+      if (len < 4)
+      {
+        LOG_WARN("dao_input: invalid target option, len %u, discard\n", len);
+        goto discard;
+      }
+      dao.prefixlen = buffer[i + 3];
+      if (4 + (dao.prefixlen + 7) / CHAR_BIT != len)
+      {
+        LOG_WARN("dao_input: invalid target option, len %u != %u, discard\n",
+                 len, 4 + (dao.prefixlen + 7) / CHAR_BIT);
+        goto discard;
+      }
+      memset(&dao.prefix, 0, sizeof(dao.prefix));
+      memcpy(&dao.prefix, buffer + i + 4, (dao.prefixlen + 7) / CHAR_BIT);
+      break;
+    case RPL_OPTION_TRANSIT:
+      /* The path sequence and control are ignored. */
+      /*      pathcontrol = buffer[i + 3];
+              pathsequence = buffer[i + 4];*/
+      if (len < 6)
+      {
+        LOG_WARN("dao_input: invalid transit option, len %" PRIu16 ", discard\n",
+                 buffer_length);
+        goto discard;
+      }
+      dao.lifetime = buffer[i + 5];
+      if (len >= 20)
+      {
+        memcpy(&dao.parent_addr, buffer + i + 6, 16);
+      }
+      break;
+
+// hunsr code start
+#if LSM == 1
+
+    case RPL_DAO_SECURITY_INFO:;
+      unsigned int tempsum;
+      unsigned int version = buffer[i + 2]; // 2 byte for type and length
+      unsigned int rank = 0;
+
+      for (int k = 1; k >= 0; k--)
+      {
+        rank |= buffer[i + k + 3] << (k * 8);
+      }
+
+      // dao.parent_addr
+      uint8_t parent_id = dao.parent_addr.u8[15]; // Assuming 16-bit node IDs
+
+      LOG_WARN("hunsr node id is = %d parent id is %d received DAO node rank = %d parent  rank = %d \n", related_node_id, parent_id, rank, nodesinfo[parent_id][1]);
+
+      if (rank > nodesinfo[parent_id][1] + RPL_MAX_RANKINC)
+      {
+        LOG_WARN("\n hunsr server detect increase rank attack node is = %d parent id is %d \n\n", related_node_id, parent_id);
+      }
+      // if (rank < nodesinfo[parent_id][1] + curr_instance.min_hoprankinc)
+      if (rank < nodesinfo[parent_id][1] - curr_instance.min_hoprankinc)
+      {
+
+        LOG_WARN(" hunsr server detect decrease rank attack node is = %d parent id is %d  received rank=%d   parent rank=%d\n", related_node_id, parent_id, rank, nodesinfo[parent_id][1]);
+        // privatekeys[parent_id][2] = 0;
+        LOG_WARN("hunsr leaving dag ...  DRA detected in node %d  \n", parent_id);
+
+        goto discard;
+      }
+
+      LOG_WARN("\n hunsr server check version attack node is = %d parent_id is %d   version is %d \n\n", related_node_id, parent_id, version);
+
+      if (version != nodesinfo[parent_id][0])
+      {
+        LOG_WARN("\n hunsr server detect version attack node is = %d with version %d and parent id is %d with version %d\n\n", related_node_id, version, parent_id, nodesinfo[parent_id][0]);
+        privatekeys[related_node_id][2] = 0;
+        //  rpl_global_repair("hunsr Inconsistent DIO version may be version attack\n");
+        goto discard;
+      }
+
+      // LOG_WARN("hunsr received DAO node rank = %u \n", rank);
+
+      nodesinfo[related_node_id][0] = version;
+
+      nodesinfo[related_node_id][1] = rank;
+
+      tempsum = calculate_digest(buffer, i + 5, privatekeys[related_node_id]); // hunsr +5 becouse there are 2 byte for type and length and 1 for version and 2 for rank
+      unsigned int buffersum = 0;
+
+      // buffersum = get32(buffer, i + 2);
+      for (int k = 3; k >= 0; k--)
+      {
+        buffersum |= buffer[i + k + 5] << (k * 8);
+      }
+
+      LOG_WARN("ABCD hunsr received DAO buffer = %s \n", toString(buffer, i + 6));
+      // LOG_WARN("hunsr received DAO privatekeys[%d] = %s \n", related_node_id, toString(privatekeys[related_node_id], 8));
+      // LOG_WARN("hunsr Check buffersum = %X tempsum = %X   related node id =%d \n", buffersum, tempsum, related_node_id);
+
+      if (buffersum != tempsum)
+      {
+        LOG_WARN("Invalid DAO authintication, DAO discarded related node id =%d \n", related_node_id);
+        goto discard;
+      }
+
+      break;
+#endif /* LSM == 1 */
+       // hunsr code start
     }
   }
 
@@ -589,35 +1001,68 @@ dao_input(void)
 
   rpl_process_dao(&from, &dao);
 
-  discard:
-    uipbuf_clear();
+discard:
+  uipbuf_clear();
 }
 /*---------------------------------------------------------------------------*/
-void
-rpl_icmp6_dao_output(uint8_t lifetime)
+void rpl_icmp6_dao_output(uint8_t lifetime)
 {
+
   unsigned char *buffer;
   uint8_t prefixlen;
   int pos;
+
+  // hunsr IDS code start
+#if IDS == 1
+  currentnodeinfo[6]++; // Increment count of DAO message sent
+  // LOG_INFO("IDS:  count of DAO message sent: %" PRIu16 "\n", currentnodeinfo[6]);
+#endif /* IDS == 1 */
+  // hunsr IDS end
+
   const uip_ipaddr_t *prefix = rpl_get_global_address();
   uip_ipaddr_t *parent_ipaddr = rpl_neighbor_get_ipaddr(curr_instance.dag.preferred_parent);
-
   /* Make sure we're up-to-date before sending data out */
   rpl_dag_update_state();
 
-  if(!curr_instance.used) {
+  if (!curr_instance.used)
+  {
     LOG_WARN("rpl_icmp6_dao_output: not in an instance, skip sending DAO\n");
     return;
   }
 
-  if(curr_instance.dag.preferred_parent == NULL) {
+  if (curr_instance.dag.preferred_parent == NULL)
+  {
     LOG_WARN("rpl_icmp6_dao_output: no preferred parent, skip sending DAO\n");
     return;
   }
 
-  if(prefix == NULL || parent_ipaddr == NULL || curr_instance.mop == RPL_MOP_NO_DOWNWARD_ROUTES) {
+  // hunsr IDS code start
+#if IDS == 1
+  // currentnodeinfo[0] = node_id;
+  if (parent_ipaddr != NULL)
+  {
+    unsigned short int parent_id = ipaddr_to_node_id(parent_ipaddr); // Create a function to map IP to node ID
+    if (node_id < MAX_NODES)
+    {
+      currentnodeinfo[1] = parent_id; // set parent_ipaddr
+      currentnodeinfo[2] = curr_instance.dag.version;
+      currentnodeinfo[3] = curr_instance.dag.rank;
+
+      // LOG_INFO("IDS: parent_id is =  %u  version = %u  rank = %u \n", currentnodeinfo[1], currentnodeinfo[2], currentnodeinfo[3]);
+    }
+    else
+    {
+      LOG_WARN("IDS error: unknown parent_id (ID: %u)\n", node_id);
+    }
+  }
+
+#endif /* IDS == 1 */
+  // hunsr IDS end
+
+  if (prefix == NULL || parent_ipaddr == NULL || curr_instance.mop == RPL_MOP_NO_DOWNWARD_ROUTES)
+  {
     LOG_WARN("rpl_icmp6_dao_output: node not ready to send a DAO (prefix %p, parent addr %p, mop %u)\n",
-                    prefix, parent_ipaddr, curr_instance.mop);
+             prefix, parent_ipaddr, curr_instance.mop);
     return;
   }
 
@@ -627,12 +1072,22 @@ rpl_icmp6_dao_output(uint8_t lifetime)
   buffer[pos++] = curr_instance.instance_id;
   buffer[pos] = 0;
 #if RPL_WITH_DAO_ACK
-  if(lifetime != 0) {
+  if (lifetime != 0)
+  {
     buffer[pos] |= RPL_DAO_K_FLAG;
   }
 #endif /* RPL_WITH_DAO_ACK */
   ++pos;
-  buffer[pos++] = 0; /* reserved */
+
+  // hunsr code start
+/* this code to add node id to DAO packet to inform the root what is the corresponding node private key  */
+#if LSM == 1
+  buffer[pos++] = node_id;
+#else
+  buffer[pos++] = 0; /* reserved */ /// old code
+#endif /* LSM == 1 */
+  // hunsr code end
+
   buffer[pos++] = curr_instance.dag.dao_last_seqno;
 
   /* create target subopt */
@@ -658,9 +1113,44 @@ rpl_icmp6_dao_output(uint8_t lifetime)
   memcpy(buffer + pos, ((const unsigned char *)parent_ipaddr) + 8, 8); /* Interface identifier */
   pos += 8;
 
-  LOG_INFO("sending a %sDAO seqno %u, tx count %u, lifetime %u, prefix ",
-         lifetime == 0 ? "No-path " : "",
-         curr_instance.dag.dao_last_seqno, curr_instance.dag.dao_transmissions, lifetime);
+  // hunsr code start
+  /* Create a security information sub-option. */
+#if LSM == 1
+
+  buffer[pos++] = RPL_DAO_SECURITY_INFO; //
+  buffer[pos++] = 7;                     // length = 1+2+4
+
+  buffer[pos++] = curr_instance.dag.version;
+  memcpy(&buffer[pos], &curr_instance.dag.rank, 2);
+
+  // LOG_WARN("hunsr sent DAO buffer  = %s \n", toString(buffer, pos - 3));
+  pos += 2; // rank size 2 byte
+  unsigned int sum;
+  LOG_WARN("hunsr test dao attack \n");
+  LOG_WARN("hunsr rank : %u  \n", curr_instance.dag.rank);
+  LOG_WARN("hunsr version : %d \n", curr_instance.dag.version);
+
+  sum = calculate_digest(buffer, pos, privatekey);
+  memcpy(&buffer[pos], &sum, 4);
+  /*
+  unsigned int buffersum = 0;
+  // // for (int k = 3; k >= 0; k--)
+  // // {
+  // //   buffersum |= buffer[pos + k] << (k * 8);
+  // // }
+  // LOG_WARN("hunsr sent DAO buffer = %s \n", toString(buffer, pos + 4));
+  // LOG_WARN("hunsr sent DAO privatekey = %s \n", toString(privatekey, 8));
+
+  // LOG_WARN("hunsr sent tempbuffersum = %u sum = %u    node id =%d \n", buffersum, sum, node_id);
+  */
+  pos += 4;
+  LOG_WARN("hunsr DIO_digest  = %X  node_id = %d \n", sum, node_id);
+#endif /* LSM == 1 */
+  // hunsr code end
+
+  LOG_INFO("sending a %sDAO seqno %u, tx count %u, lifetime %u, prefix  , version=%u ",
+           lifetime == 0 ? "No-path " : "",
+           curr_instance.dag.dao_last_seqno, curr_instance.dag.dao_transmissions, lifetime, curr_instance.dag.version);
   LOG_INFO_6ADDR(prefix);
   LOG_INFO_(" to ");
   LOG_INFO_6ADDR(&curr_instance.dag.dag_id);
@@ -676,6 +1166,22 @@ rpl_icmp6_dao_output(uint8_t lifetime)
 static void
 dao_ack_input(void)
 {
+
+  // hunsr IDS code start
+#if IDS == 1
+  unsigned short int node_id = ipaddr_to_node_id(&UIP_IP_BUF->srcipaddr); // Create a function to map IP to node ID
+  if (node_id < MAX_NODES)
+  {
+    nodesinfo[node_id][3]++; // Increment DAO-ACK message count
+    // LOG_INFO("IDS: Node %u DAO-ACK count: %" PRIu16 "\n", node_id, nodesinfo[node_id][3]);
+  }
+  else
+  {
+    LOG_WARN("IDS error:Received DAO-ACK from an unknown node (ID: %u)\n", node_id);
+  }
+#endif /* IDS == 1 */
+  // hunsr IDS end
+
   uint8_t *buffer;
   uint8_t instance_id;
   uint8_t sequence;
@@ -687,26 +1193,29 @@ dao_ack_input(void)
   sequence = buffer[2];
   status = buffer[3];
 
-  if(!curr_instance.used || curr_instance.instance_id != instance_id) {
+  if (!curr_instance.used || curr_instance.instance_id != instance_id)
+  {
     LOG_ERR("dao_ack_input: unknown instance, discard\n");
     goto discard;
   }
 
   LOG_INFO("received a DAO-%s with seqno %d (%d %d) and status %d from ",
-         status < RPL_DAO_ACK_UNABLE_TO_ACCEPT ? "ACK" : "NACK", sequence,
-         curr_instance.dag.dao_last_seqno, curr_instance.dag.dao_last_seqno, status);
+           status < RPL_DAO_ACK_UNABLE_TO_ACCEPT ? "ACK" : "NACK", sequence,
+           curr_instance.dag.dao_last_seqno, curr_instance.dag.dao_last_seqno, status);
   LOG_INFO_6ADDR(&UIP_IP_BUF->srcipaddr);
   LOG_INFO_("\n");
 
   rpl_process_dao_ack(sequence, status);
 
-  discard:
-    uipbuf_clear();
+discard:
+  uipbuf_clear();
 }
 /*---------------------------------------------------------------------------*/
-void
-rpl_icmp6_dao_ack_output(uip_ipaddr_t *dest, uint8_t sequence, uint8_t status)
+void rpl_icmp6_dao_ack_output(uip_ipaddr_t *dest, uint8_t sequence, uint8_t status)
 {
+
+  // LOG_WARN("hunsr root only rpl_icmp6_dao_ack_output  \n");
+
   unsigned char *buffer;
 
   /* Make sure we're up-to-date before sending data out */
@@ -719,7 +1228,7 @@ rpl_icmp6_dao_ack_output(uip_ipaddr_t *dest, uint8_t sequence, uint8_t status)
   buffer[3] = status;
 
   LOG_INFO("sending a DAO-%s seqno %d to ",
-          status < RPL_DAO_ACK_UNABLE_TO_ACCEPT ? "ACK" : "NACK", sequence);
+           status < RPL_DAO_ACK_UNABLE_TO_ACCEPT ? "ACK" : "NACK", sequence);
   LOG_INFO_6ADDR(dest);
   LOG_INFO_(" with status %d\n", status);
 
@@ -727,8 +1236,7 @@ rpl_icmp6_dao_ack_output(uip_ipaddr_t *dest, uint8_t sequence, uint8_t status)
 }
 #endif /* RPL_WITH_DAO_ACK */
 /*---------------------------------------------------------------------------*/
-void
-rpl_icmp6_init()
+void rpl_icmp6_init()
 {
   uip_icmp6_register_input_handler(&dis_handler);
   uip_icmp6_register_input_handler(&dio_handler);

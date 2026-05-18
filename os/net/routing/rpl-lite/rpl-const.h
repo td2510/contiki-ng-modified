@@ -87,8 +87,8 @@
 #define RPL_DAG_MC_ENERGY_TYPE_SCAVENGING   2
 
 /* IANA Objective Code Point as defined in RFC6550 */
-#define RPL_OCP_OF0     0
-#define RPL_OCP_MRHOF   1
+#define RPL_OCP_OF0     1
+#define RPL_OCP_MRHOF   0
 
 /*---------------------------------------------------------------------------*/
 /* RPL message types */

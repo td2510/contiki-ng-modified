@@ -166,6 +166,13 @@ void rpl_process_dio(uip_ipaddr_t *from, rpl_dio_t *dio);
 */
 void rpl_process_dao(uip_ipaddr_t *from, rpl_dao_t *dao);
 
+void rpl_remove_node( struct rpl_dao dao);
+
+
+
+
+
+
 /**
  * Processes incoming DAO-ACK
  *
